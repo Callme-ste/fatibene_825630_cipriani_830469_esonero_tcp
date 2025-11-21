@@ -1,0 +1,172 @@
+/*
+ * main.c (Server)
+ */
+
+#if defined WIN32
+#include <winsock.h>
+#else
+#include <string.h>
+#include <unistd.h>
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <netdb.h>
+#include <ctype.h>
+#define closesocket close
+#endif
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include "protocol.h"
+
+#define NO_ERROR 0
+#define QLEN 5
+
+// Elenco città supportate
+const char *SUPPORTED_CITIES[] = {
+    "bari", "roma", "milano", "napoli", "torino",
+    "palermo", "genova", "bologna", "firenze", "venezia"
+};
+const int NUM_CITIES = 10;
+
+void clearwinsock() {
+#if defined WIN32
+    WSACleanup();
+#endif
+}
+
+// Helper per confronto stringhe case-insensitive
+int are_strings_equal_case_insensitive(const char *s1, const char *s2) {
+#if defined WIN32
+    return (strcmpi(s1, s2) == 0);
+#else
+    return (strcasecmp(s1, s2) == 0);
+#endif
+}
+
+int is_city_valid(const char* city) {
+    for (int i = 0; i < NUM_CITIES; i++) {
+        if (are_strings_equal_case_insensitive(city, SUPPORTED_CITIES[i])) {
+            return 1; // Trovata
+        }
+    }
+    return 0; // Non trovata
+}
+
+// Generazione dati casuali
+float get_random_float(float min, float max) {
+    float scale = rand() / (float) RAND_MAX;
+    return min + scale * (max - min);
+}
+
+float get_temperature(void) { return get_random_float(-10.0f, 40.0f); }
+float get_humidity(void)    { return get_random_float(20.0f, 100.0f); }
+float get_wind(void)        { return get_random_float(0.0f, 100.0f); }
+float get_pressure(void)    { return get_random_float(950.0f, 1050.0f); }
+
+int main(int argc, char *argv[]) {
+    int port = DEFAULT_SERVER_PORT;
+
+    // Parsing argomenti: ./server-project [-p port]
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
+            port = atoi(argv[++i]);
+        }
+    }
+
+#if defined WIN32
+    WSADATA wsa_data;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa_data) != NO_ERROR) {
+        printf("Error at WSAStartup()\n");
+        return -1;
+    }
+#endif
+
+    int server_socket = socket(PF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (server_socket < 0) {
+        printf("Socket creation failed.\n");
+        clearwinsock();
+        return -1;
+    }
+
+    struct sockaddr_in sad;
+    memset(&sad, 0, sizeof(sad));
+    sad.sin_family = AF_INET;
+    sad.sin_addr.s_addr = htonl(INADDR_ANY);
+    sad.sin_port = htons(port);
+
+    if (bind(server_socket, (struct sockaddr *)&sad, sizeof(sad)) < 0) {
+        printf("Bind failed.\n");
+        closesocket(server_socket);
+        clearwinsock();
+        return -1;
+    }
+
+    if (listen(server_socket, QLEN) < 0) {
+        printf("Listen failed.\n");
+        closesocket(server_socket);
+        clearwinsock();
+        return -1;
+    }
+
+    printf("Server in ascolto sulla porta %d...\n", port);
+    srand((unsigned int)time(NULL)); // Inizializza generatore random
+
+    while (1) {
+        struct sockaddr_in cad;
+        int client_len = sizeof(cad);
+        int client_socket = accept(server_socket, (struct sockaddr *)&cad, (socklen_t*)&client_len);
+
+        if (client_socket < 0) {
+            printf("Accept failed.\n");
+            continue; // Prova col prossimo client
+        }
+
+        // Ricezione richiesta
+        weather_request_t req;
+        int bytes_rcvd = recv(client_socket, (char*)&req, sizeof(req), 0);
+
+        if (bytes_rcvd > 0) {
+            printf("Richiesta '%c %s' dal client ip %s\n",
+                    req.type, req.city, inet_ntoa(cad.sin_addr));
+
+            weather_response_t resp;
+            memset(&resp, 0, sizeof(resp));
+            resp.type = req.type;
+
+            // Validazione logica
+            int valid_city = is_city_valid(req.city);
+            int valid_type = (req.type == 't' || req.type == 'h' || req.type == 'w' || req.type == 'p');
+
+            if (!valid_type) {
+                resp.status = STATUS_INVALID_REQUEST;
+                resp.type = '\0';
+                resp.value = 0.0f;
+            } else if (!valid_city) {
+                resp.status = STATUS_CITY_NOT_AVAILABLE;
+                resp.type = '\0';
+                resp.value = 0.0f;
+            } else {
+                resp.status = STATUS_SUCCESS;
+                // Generazione valore
+                switch (req.type) {
+                    case 't': resp.value = get_temperature(); break;
+                    case 'h': resp.value = get_humidity(); break;
+                    case 'w': resp.value = get_wind(); break;
+                    case 'p': resp.value = get_pressure(); break;
+                }
+            }
+
+            // Invio risposta
+            send(client_socket, (char*)&resp, sizeof(resp), 0);
+        }
+
+        closesocket(client_socket);
+    }
+
+    closesocket(server_socket);
+    clearwinsock();
+    return 0;
+}

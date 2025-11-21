@@ -1,0 +1,130 @@
+/*
+ * main.c (Client)
+ */
+
+#if defined WIN32
+#include <winsock.h>
+#else
+#include <string.h>
+#include <unistd.h>
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <netdb.h>
+#include <ctype.h>
+#define closesocket close
+#endif
+
+#include <stdio.h>
+#include <stdlib.h>
+#include "protocol.h"
+
+void clearwinsock() {
+#if defined WIN32
+    WSACleanup();
+#endif
+}
+
+void capitalize_city(char *city) {
+    if (city && strlen(city) > 0) {
+        city[0] = toupper(city[0]);
+    }
+}
+
+int main(int argc, char *argv[]) {
+    char *server_ip = DEFAULT_SERVER_IP;
+    int port = DEFAULT_SERVER_PORT;
+    char *request_str = NULL;
+
+    // Parsing argomenti CLI
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-s") == 0 && i + 1 < argc) {
+            server_ip = argv[++i];
+        } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
+            port = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "-r") == 0 && i + 1 < argc) {
+            request_str = argv[++i];
+        }
+    }
+
+    if (request_str == NULL) {
+        printf("Errore: parametro -r obbligatorio.\n");
+        printf("Uso: %s [-s server] [-p port] -r \"type city\"\n", argv[0]);
+        return -1;
+    }
+
+    char req_type = request_str[0];
+    char req_city[64] = "";
+
+    if (strlen(request_str) > 2) {
+        strncpy(req_city, request_str + 2, 63);
+        req_city[63] = '\0';
+    }
+
+#if defined WIN32
+    WSADATA wsa_data;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa_data) != 0) {
+        printf("Error at WSAStartup()\n");
+        return -1;
+    }
+#endif
+
+    int c_socket = socket(PF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (c_socket < 0) {
+        printf("Socket creation failed.\n");
+        clearwinsock();
+        return -1;
+    }
+
+    struct sockaddr_in sad;
+    memset(&sad, 0, sizeof(sad));
+    sad.sin_family = AF_INET;
+    sad.sin_addr.s_addr = inet_addr(server_ip);
+    sad.sin_port = htons(port);
+
+    // CLIENT: usa connect()
+    if (connect(c_socket, (struct sockaddr *)&sad, sizeof(sad)) < 0) {
+        printf("Failed to connect.\n");
+        closesocket(c_socket);
+        clearwinsock();
+        return -1;
+    }
+
+    weather_request_t req;
+    req.type = req_type;
+    strncpy(req.city, req_city, sizeof(req.city) - 1);
+    req.city[sizeof(req.city) - 1] = '\0';
+
+    if (send(c_socket, (char*)&req, sizeof(req), 0) < 0) {
+        printf("Send failed.\n");
+        closesocket(c_socket);
+        clearwinsock();
+        return -1;
+    }
+
+    weather_response_t resp;
+    int bytes_rcvd = recv(c_socket, (char*)&resp, sizeof(resp), 0);
+
+    if (bytes_rcvd > 0) {
+        printf("Ricevuto risultato dal server ip %s. ", server_ip);
+
+        if (resp.status == STATUS_SUCCESS) {
+            capitalize_city(req.city);
+            switch (resp.type) {
+                case 't': printf("%s: Temperatura = %.1f°C\n", req.city, resp.value); break;
+                case 'h': printf("%s: Umidità = %.1f%%\n", req.city, resp.value); break;
+                case 'w': printf("%s: Vento = %.1f km/h\n", req.city, resp.value); break;
+                case 'p': printf("%s: Pressione = %.1f hPa\n", req.city, resp.value); break;
+            }
+        } else if (resp.status == STATUS_CITY_NOT_AVAILABLE) {
+            printf("Città non disponibile\n");
+        } else if (resp.status == STATUS_INVALID_REQUEST) {
+            printf("Richiesta non valida\n");
+        }
+    }
+
+    closesocket(c_socket);
+    clearwinsock();
+    return 0;
+}

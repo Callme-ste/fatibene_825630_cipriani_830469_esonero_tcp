@@ -1,0 +1,47 @@
+/*
+ * protocol.h
+ *
+ * Header file condiviso tra Client e Server.
+ * Contiene le definizioni dei messaggi, costanti e prototipi funzionali.
+ */
+
+#ifndef PROTOCOL_H_
+#define PROTOCOL_H_
+
+// Shared application parameters
+#define SERVER_PORT 56700  // Porta di default come da specifiche
+#define BUFFER_SIZE 512    // Dimensione buffer generica
+#define QUEUE_SIZE 5       // Coda connessioni pendenti
+
+// Codici di stato (status)
+#define STATUS_SUCCESS 0
+#define STATUS_CITY_NOT_AVAILABLE 1
+#define STATUS_INVALID_REQUEST 2
+
+// Tipi di dati meteo
+#define TYPE_TEMPERATURE 't'
+#define TYPE_HUMIDITY    'h'
+#define TYPE_WIND        'w'
+#define TYPE_PRESSURE    'p'
+
+// Struttura del messaggio di richiesta (Client -> Server)
+typedef struct {
+    char type;        // Weather data type: 't', 'h', 'w', 'p'
+    char city[64];    // City name (null-terminated string)
+} weather_request_t;
+
+// Struttura del messaggio di risposta (Server -> Client)
+typedef struct {
+    unsigned int status;  // Response status code
+    char type;            // Echo of request type
+    float value;          // Weather data value
+} weather_response_t;
+
+// Prototipi delle funzioni di generazione dati (Implementate nel Server)
+// Definite qui come richiesto dalle specifiche "Requisiti di Implementazione"
+float get_temperature(void);
+float get_humidity(void);
+float get_wind(void);
+float get_pressure(void);
+
+#endif /* PROTOCOL_H_ */

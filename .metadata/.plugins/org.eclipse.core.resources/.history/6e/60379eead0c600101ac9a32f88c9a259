@@ -1,0 +1,195 @@
+/*
+ * main.c (Client)
+ *
+ * TCP Client - Implementation for Computer Networks assignment
+ * Portable across Windows, Linux and macOS.
+ */
+
+#if defined WIN32
+#include <winsock.h>
+#else
+#include <string.h>
+#include <unistd.h>
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <netdb.h>
+#include <ctype.h>
+#define closesocket close
+#endif
+
+#include <stdio.h>
+#include <stdlib.h>
+#include "protocol.h"
+
+#define NO_ERROR 0
+
+void clearwinsock() {
+#if defined WIN32
+	WSACleanup();
+#endif
+}
+
+// Funzione di utilità per stampare l'uso corretto
+void print_usage(const char *prog_name) {
+    printf("Uso: %s [-s server] [-p port] -r \"type city\"\n", prog_name);
+    printf("Esempio: %s -r \"t bari\"\n", prog_name);
+}
+
+int main(int argc, char *argv[]) {
+
+#if defined WIN32
+	// Initialize Winsock
+	WSADATA wsa_data;
+	int result = WSAStartup(MAKEWORD(2,2), &wsa_data);
+	if (result != NO_ERROR) {
+		printf("Error at WSAStartup()\n");
+		return 0;
+	}
+#endif
+
+    // Parametri di default
+    char *server_ip = "127.0.0.1";
+    int server_port = SERVER_PORT;
+    weather_request_t req;
+    memset(&req, 0, sizeof(req)); // Pulizia memoria
+    int request_parsed = 0; // Flag per verificare se -r è stato passato
+
+    // Parsing manuale degli argomenti per massimizzare la portabilità
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-s") == 0) {
+            if (i + 1 < argc) {
+                server_ip = argv[++i];
+            } else {
+                printf("Errore: Parametro -s richiede un indirizzo IP.\n");
+                print_usage(argv[0]);
+                clearwinsock();
+                return -1;
+            }
+        } else if (strcmp(argv[i], "-p") == 0) {
+            if (i + 1 < argc) {
+                server_port = atoi(argv[++i]);
+            } else {
+                printf("Errore: Parametro -p richiede un numero di porta.\n");
+                print_usage(argv[0]);
+                clearwinsock();
+                return -1;
+            }
+        } else if (strcmp(argv[i], "-r") == 0) {
+            if (i + 1 < argc) {
+                char *input_req = argv[++i];
+                // Parsing della stringa "type city"
+
+                int offset = 0;
+                // Salta spazi iniziali
+                while(input_req[offset] == ' ' && input_req[offset] != '\0') offset++;
+
+                if (input_req[offset] != '\0') {
+                    req.type = input_req[offset];
+                    offset++;
+                    // Salta lo spazio separatore tra type e city
+                    while(input_req[offset] == ' ' && input_req[offset] != '\0') offset++;
+
+                    // Copia il resto come città
+                    strncpy(req.city, input_req + offset, sizeof(req.city) - 1);
+                    req.city[sizeof(req.city) - 1] = '\0'; // Sicurezza null-termination
+                    request_parsed = 1;
+                }
+            } else {
+                printf("Errore: Parametro -r richiede una stringa \"type city\".\n");
+                print_usage(argv[0]);
+                clearwinsock();
+                return -1;
+            }
+        }
+    }
+
+    if (!request_parsed) {
+        print_usage(argv[0]);
+        clearwinsock();
+        return 0;
+    }
+
+	int my_socket;
+
+	// Create socket
+	my_socket = socket(PF_INET, SOCK_STREAM, IPPROTO_TCP);
+	if (my_socket < 0) {
+	    printf("Errore creazione socket.\n");
+	    clearwinsock();
+	    return -1;
+	}
+
+	// Configure server address
+	struct sockaddr_in server_addr;
+	memset(&server_addr, 0, sizeof(server_addr));
+	server_addr.sin_family = AF_INET;
+	server_addr.sin_port = htons(server_port);
+	server_addr.sin_addr.s_addr = inet_addr(server_ip);
+
+	// Connect to server
+	if (connect(my_socket, (struct sockaddr*)&server_addr, sizeof(server_addr)) < 0) {
+	    printf("Errore connessione al server %s:%d\n", server_ip, server_port);
+	    closesocket(my_socket);
+	    clearwinsock();
+	    return -1;
+	}
+
+	// Implement communication logic
+    // 1. Invia richiesta
+    if (send(my_socket, (char*)&req, sizeof(req), 0) != sizeof(req)) {
+        printf("Errore invio dati.\n");
+        closesocket(my_socket);
+        clearwinsock();
+        return -1;
+    }
+
+    // 2. Ricevi risposta
+    weather_response_t resp;
+    int bytes_rcvd = recv(my_socket, (char*)&resp, sizeof(resp), 0);
+
+    if (bytes_rcvd <= 0) {
+        printf("Errore ricezione dati o connessione chiusa.\n");
+    } else {
+        // Output formattato come da specifiche
+        printf("Ricevuto risultato dal server ip %s. ", server_ip);
+
+        if (resp.status != STATUS_SUCCESS) {
+            if (resp.status == STATUS_CITY_NOT_AVAILABLE) {
+                printf("Città non disponibile\n");
+            } else if (resp.status == STATUS_INVALID_REQUEST) {
+                printf("Richiesta non valida\n");
+            } else {
+                printf("Errore sconosciuto (Status: %d)\n", resp.status);
+            }
+        } else {
+            // Per estetica, rendiamo maiuscola la prima lettera della città se non lo è
+            if(req.city[0] >= 'a' && req.city[0] <= 'z') {
+                req.city[0] = req.city[0] - 32;
+            }
+
+            switch (resp.type) {
+                case TYPE_TEMPERATURE:
+                    printf("%s: Temperatura = %.1f°C\n", req.city, resp.value);
+                    break;
+                case TYPE_HUMIDITY:
+                    printf("%s: Umidità = %.1f%%\n", req.city, resp.value);
+                    break;
+                case TYPE_WIND:
+                    printf("%s: Vento = %.1f km/h\n", req.city, resp.value);
+                    break;
+                case TYPE_PRESSURE:
+                    printf("%s: Pressione = %.1f hPa\n", req.city, resp.value);
+                    break;
+                default:
+                    printf("Tipo risposta sconosciuto.\n");
+            }
+        }
+    }
+
+	// Close socket
+	closesocket(my_socket);
+	clearwinsock();
+	return 0;
+}

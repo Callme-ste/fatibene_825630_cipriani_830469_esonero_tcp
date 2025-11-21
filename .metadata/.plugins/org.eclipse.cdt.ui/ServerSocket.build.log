@@ -1,0 +1,52 @@
+11:29:04 **** Rebuild of configuration Debug for project ServerSocket ****
+Info: Internal Builder is used for build
+gcc -O0 -g3 -Wall -c -fmessage-length=0 -o "src\\server.o" "..\\src\\server.c" 
+..\src\server.c: In function 'main':
+..\src\server.c:53:4: warning: implicit declaration of function 'error_handler' [-Wimplicit-function-declaration]
+    error_handler("Error in the winsock initialization...\n");
+    ^~~~~~~~~~~~~
+..\src\server.c:71:9: warning: implicit declaration of function 'close'; did you mean 'fclose'? [-Wimplicit-function-declaration]
+         close(server_socket);
+         ^~~~~
+         fclose
+..\src\server.c:72:9: warning: implicit declaration of function 'sleep'; did you mean 'Sleep'? [-Wimplicit-function-declaration]
+         sleep(1);
+         ^~~~~
+         Sleep
+..\src\server.c:129:9: warning: implicit declaration of function 'communication' [-Wimplicit-function-declaration]
+         communication(client_socket);
+         ^~~~~~~~~~~~~
+..\src\server.c: At top level:
+..\src\server.c:158:6: warning: conflicting types for 'communication'
+ void communication(int client_socket) {
+      ^~~~~~~~~~~~~
+..\src\server.c:129:9: note: previous implicit declaration of 'communication' was here
+         communication(client_socket);
+         ^~~~~~~~~~~~~
+..\src\server.c: In function 'communication':
+..\src\server.c:185:30: warning: implicit declaration of function 'add'; did you mean 'rand'? [-Wimplicit-function-declaration]
+                     result = add(operand1,operand2);
+                              ^~~
+                              rand
+..\src\server.c:188:30: warning: implicit declaration of function 'mult' [-Wimplicit-function-declaration]
+                     result = mult(operand1,operand2);
+                              ^~~~
+..\src\server.c:191:30: warning: implicit declaration of function 'sub'; did you mean 'swab'? [-Wimplicit-function-declaration]
+                     result = sub(operand1,operand2);
+                              ^~~
+                              swab
+..\src\server.c:194:30: warning: implicit declaration of function 'division'; did you mean 'environ'? [-Wimplicit-function-declaration]
+                     result = division(operand1,operand2);
+                              ^~~~~~~~
+                              environ
+..\src\server.c: At top level:
+..\src\server.c:254:6: warning: conflicting types for 'error_handler'
+ void error_handler(char *error_message) {
+      ^~~~~~~~~~~~~
+..\src\server.c:53:4: note: previous implicit declaration of 'error_handler' was here
+    error_handler("Error in the winsock initialization...\n");
+    ^~~~~~~~~~~~~
+gcc -Lwsock32 -o ServerSocket.exe "src\\server.o" -lwsock32 
+
+11:29:04 Build Finished. 0 errors, 10 warnings. (took 677ms)
+

@@ -1,0 +1,40 @@
+/*
+ * protocol.h
+ *
+ * Definizioni, costanti e strutture condivise per Client e Server.
+ */
+
+#ifndef PROTOCOL_H_
+#define PROTOCOL_H_
+
+// Definizione cross-platform per il simbolo del grado
+#if defined WIN32
+    #define DEGREE_SYMBOL "\370"  // Codice ASCII esteso per '°' nel terminale Windows
+#else
+    #define DEGREE_SYMBOL "°"     // Simbolo UTF-8 standard per Linux/macOS
+#endif
+
+// Parametri di default
+#define DEFAULT_SERVER_IP "127.0.0.1"
+#define DEFAULT_SERVER_PORT 56700
+#define BUFFER_SIZE 512
+
+// Codici di stato
+#define STATUS_SUCCESS 0
+#define STATUS_CITY_NOT_AVAILABLE 1
+#define STATUS_INVALID_REQUEST 2
+
+// Struttura della richiesta (Client -> Server)
+typedef struct {
+    char type;        // 't', 'h', 'w', 'p'
+    char city[64];    // Nome città (stringa terminata da null)
+} weather_request_t;
+
+// Struttura della risposta (Server -> Client)
+typedef struct {
+    unsigned int status;  // Codice di stato (0, 1, 2)
+    char type;            // Eco del tipo richiesto
+    float value;          // Valore del dato meteo
+} weather_response_t;
+
+#endif /* PROTOCOL_H_ */
